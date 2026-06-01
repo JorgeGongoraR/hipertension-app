@@ -1,0 +1,109 @@
+# Azure ML Designer Pipeline - Inferencia en tiempo real
+# Nombre: Random-Forest-Pipeline-real time inference
+# Experimento: random-forest-pipeline
+# Job ID: bf016b86-f289-4e89-a46e-9a7bf6a342e4
+# Creado por: Jorge Gongora
+# Fecha: 2026-02-10
+
+pipeline:
+  display_name: Random-Forest-Pipeline-real time inference
+  experiment_name: random-forest-pipeline
+  compute: compute001
+  datastore: workspaceblobstore
+  type: real_time_inference
+
+# Flujo del pipeline:
+#
+# [WebServiceInput]
+#       ↓
+# enter_data_manually ──→ apply_transformation ──→ score_model ──→ [WebServiceOutput]
+#                               ↑                       ↑
+#             cleaning_transformation          trained_model
+#             (registered, version 3)       (registered, version 3)
+
+registered_assets:
+  cleaning_transformation:
+    type: TransformationDirectory
+    dataset_id: 64d250f3-1641-4ade-a4fa-f4ab16124d56
+    version: "3"
+    description: Transformacion de limpieza generada por Clean Missing Data en el pipeline de entrenamiento
+
+  trained_model:
+    type: ModelDirectory
+    dataset_id: b80f6d16-3255-490f-828f-491733e780b7
+    version: "3"
+    description: Modelo entrenado por Tune Model Hyperparameters (Two-Class Decision Forest)
+
+steps:
+
+  enter_data_manually:
+    module: "azureml://Enter Data Manually"
+    version: "0.0.192"
+    compute: compute001
+    web_service_port: WebServiceInput0
+    outputs:
+      - dataset
+    parameters:
+      data_format: CSV
+      has_header: true
+      # Datos de ejemplo (muestra de un paciente) - reemplazar con datos reales en produccion
+      sample_data:
+        columns:
+          - sexo
+          - edad
+          - concentracion_hemoglobina
+          - temperatura_ambiente
+          - valor_acido_urico
+          - valor_albumina
+          - valor_colesterol_hdl
+          - valor_colesterol_ldl
+          - valor_colesterol_total
+          - valor_creatina
+          - resultado_glucosa
+          - valor_insulina
+          - valor_trigliceridos
+          - resultado_glucosa_promedio
+          - valor_hemoglobina_glucosilada
+          - valor_ferritina
+          - valor_folato
+          - valor_homocisteina
+          - valor_proteinac_reactiva
+          - valor_transferrina
+          - valor_vitamina_bdoce
+          - valor_vitamina_d
+          - peso
+          - estatura
+          - medida_cintura
+          - segundamedicion_peso
+          - segundamedicion_estatura
+          - distancia_rodilla_talon
+          - circunferencia_de_la_pantorrilla
+          - segundamedicion_cintura
+          - tension_arterial
+          - sueno_horas
+          - masa_corporal
+          - actividad_total
+        sample_row: "2,41,14.2,22,4.8,4,34,86,139,0.58,92,4,123,103,5.2,2.7,23.4,4.9,0.02,1.1,167,20.8,74.55,147.3,0,64.7,154,48.5,33.5,0,107,4,32.889389,120"
+
+  apply_transformation:
+    module: "azureml://Apply Transformation"
+    version: "0.0.192"
+    compute: compute001
+    inputs:
+      Transformation: registered_assets.cleaning_transformation
+      Dataset: enter_data_manually.dataset  # viene del WebServiceInput
+    outputs:
+      - Transformed_dataset
+
+  score_model:
+    module: "azureml://Score Model"
+    version: "0.0.192"
+    compute: compute001
+    inputs:
+      Trained_model: registered_assets.trained_model
+      Dataset: apply_transformation.Transformed_dataset
+    outputs:
+      - Scored_dataset  # WebServiceOutput0
+    parameters:
+      append_score_columns_to_output: true
+    web_service_port: WebServiceOutput0

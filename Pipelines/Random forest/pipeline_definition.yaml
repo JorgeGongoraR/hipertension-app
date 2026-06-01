@@ -1,0 +1,168 @@
+# Azure ML Designer Pipeline - Definicion completa
+# Nombre: Random-Forest-Pipeline 02
+# Experimento: Random-Forest-Pipeline-2
+# Creado por: Jorge Gongora
+# Fecha: 2026-02-18
+# NOTA: Pipeline clasico del Designer (prebuilt components de Microsoft)
+
+pipeline:
+  display_name: Random-Forest-Pipeline 02
+  experiment_name: Random-Forest-Pipeline-2
+  compute: compute001
+  datastore: workspaceblobstore
+
+# Flujo del pipeline:
+# import_data → clean_missing_data → split_data → two_class_decision_forest
+#                                                         ↓
+#                                          tune_model_hyperparameters
+#                                               ↓              ↓
+#                                          score_model   permutation_feature_importance
+#                                               ↓
+#                                          evaluate_model
+
+steps:
+
+  import_data:
+    module: "azureml://Import Data"
+    version: "0.0.81"
+    compute: compute001
+    outputs:
+      - Output_data
+    parameters:
+      Data_store_type: AzureBlob
+      Override_data_store_name: ""
+      Override_data_path: ""
+
+  clean_missing_data:
+    module: "azureml://Clean Missing Data"
+    version: "0.0.192"
+    compute: compute001
+    inputs:
+      Dataset: import_data.Output_data
+    outputs:
+      - Cleaned_dataset
+      - Cleaning_transformation
+    parameters:
+      columns_to_be_cleaned:
+        - sexo
+        - edad
+        - concentracion_hemoglobina
+        - temperatura_ambiente
+        - valor_acido_urico
+        - valor_albumina
+        - valor_colesterol_hdl
+        - valor_colesterol_ldl
+        - valor_colesterol_total
+        - valor_creatina
+        - resultado_glucosa
+        - valor_insulina
+        - valor_trigliceridos
+        - resultado_glucosa_promedio
+        - valor_hemoglobina_glucosilada
+        - valor_ferritina
+        - valor_folato
+        - valor_homocisteina
+        - valor_proteinac_reactiva
+        - valor_transferrina
+        - valor_vitamina_bdoce
+        - valor_vitamina_d
+        - peso
+        - estatura
+        - medida_cintura
+        - segundamedicion_peso
+        - segundamedicion_estatura
+        - distancia_rodilla_talon
+        - circunferencia_de_la_pantorrilla
+        - segundamedicion_cintura
+        - tension_arterial
+        - sueno_horas
+        - masa_corporal
+        - actividad_total
+      minimum_missing_value_ratio: 0.0
+      maximum_missing_value_ratio: 1.0
+      cleaning_mode: "Custom substitution value"
+      replacement_value: "0"
+      generate_missing_value_indicator_column: false
+      cols_with_all_missing_values: Remove
+
+  split_data:
+    module: "azureml://Split Data"
+    version: "0.0.192"
+    compute: compute001
+    inputs:
+      Dataset: clean_missing_data.Cleaned_dataset
+    outputs:
+      - Results_dataset1  # training set (80%)
+      - Results_dataset2  # test set (20%)
+    parameters:
+      splitting_mode: "Split Rows"
+      fraction_of_rows_in_first_output_dataset: 0.8
+      randomized_split: true
+      random_seed: 0
+      stratified_split: false
+
+  two_class_decision_forest:
+    module: "azureml://Two-Class Decision Forest"
+    version: "0.0.192"
+    compute: compute001
+    inputs: []
+    outputs:
+      - Untrained_model
+    parameters:
+      create_trainer_mode: ParameterRange
+      range_for_number_of_decision_trees: "100"
+      range_for_maximum_depth_of_decision_trees: "1; 16; 64"
+      range_for_minimum_number_of_samples_per_leaf_node: "1; 4; 16"
+      resampling_method: "Bagging Resampling"
+
+  tune_model_hyperparameters:
+    module: "azureml://Tune Model Hyperparameters"
+    version: "0.0.192"
+    compute: compute001
+    inputs:
+      Untrained_model: two_class_decision_forest.Untrained_model
+      Training_dataset: split_data.Results_dataset1
+    outputs:
+      - Sweep_results
+      - Trained_best_model
+    parameters:
+      specify_parameter_sweeping_mode: "Random sweep"
+      maximum_number_of_runs_on_random_sweep: 5
+      random_seed: 0
+      label_column: riesgo_hipertension
+      metric_for_measuring_performance_for_classification: Accuracy
+      metric_for_measuring_performance_for_regression: "Mean absolute error"
+
+  score_model:
+    module: "azureml://Score Model"
+    version: "0.0.192"
+    compute: compute001
+    inputs:
+      Trained_model: tune_model_hyperparameters.Trained_best_model
+      Dataset: split_data.Results_dataset2
+    outputs:
+      - Scored_dataset
+    parameters:
+      append_score_columns_to_output: true
+
+  evaluate_model:
+    module: "azureml://Evaluate Model"
+    version: "0.0.192"
+    compute: compute001
+    inputs:
+      Scored_dataset: score_model.Scored_dataset
+    outputs:
+      - Evaluation_results
+
+  permutation_feature_importance:
+    module: "azureml://Permutation Feature Importance"
+    version: "0.0.192"
+    compute: compute001
+    inputs:
+      Trained_model: tune_model_hyperparameters.Trained_best_model
+      Test_data: split_data.Results_dataset2
+    outputs:
+      - Feature_importance
+    parameters:
+      random_seed: 0
+      metric_for_measuring_performance: Accuracy
