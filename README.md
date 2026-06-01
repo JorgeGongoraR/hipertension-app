@@ -68,25 +68,29 @@ Documentación del pipeline de entrenamiento creado en Azure ML Designer.
 
 ### inference_pipeline_definition.yaml
 
-Documentación del pipeline de inferencia creado en Azure ML Designer.
+Documentación del pipeline de inferencia en tiempo real creado en Azure ML Designer.
 
-**Flujo completo con conexiones entre componentes (inputs/outputs de cada step). Parámetros configurados:**
+**Flujo del pipeline:**
+
+```text
+[WebServiceInput]
+      ↓
+Enter Data Manually ──→ Apply Transformation ──→ Score Model ──→ [WebServiceOutput]
+                               ↑                       ↑
+               cleaning_transformation          trained_model
+               (registrado, versión 3)       (registrado, versión 3)
+```
+
+Este pipeline **no reentrena el modelo** — consume activos registrados generados por el pipeline de entrenamiento.
+
+**Parámetros configurados:**
 
 | Componente | Parámetro | Valor |
-|---|---|---|
-| Split Data | División | 80% entrenamiento / 20% prueba |
-| Split Data | Modo | Aleatorio |
-| Split Data | Semilla | 0 |
-| Clean Missing Data | Sustitución | 0 |
-| Clean Missing Data | Columnas | Las 34 columnas específicas |
-| Two-Class Decision Forest | Modo | ParameterRange |
-| Two-Class Decision Forest | Árboles | 100 |
-| Two-Class Decision Forest | Profundidad máxima | 1 - 16 - 64 |
-| Tune Hyperparameters | Búsqueda | Random sweep |
-| Tune Hyperparameters | Ejecuciones | 5 |
-| Tune Hyperparameters | Etiqueta | riesgo_hipertension |
-| Tune Hyperparameters | Métrica | Accuracy |
+| --- | --- | --- |
+| Enter Data Manually | Formato | CSV con encabezado |
+| Enter Data Manually | Columnas | Las 34 columnas específicas del paciente |
+| Apply Transformation | Transformación | cleaning_transformation registrada (versión 3) |
+| Score Model | Modelo | trained_model registrado (versión 3) |
 | Score Model | Agregar columnas de puntuación | true |
-| Permutation Feature Importance | Métrica | Accuracy |
 
 > **Nota:** Este YAML es de documentación y referencia. Para importarlo en otro workspace habría que recrearlo en el Designer manualmente usando estos valores, ya que el formato nativo del Designer clásico no es importable vía CLI.
